@@ -10,19 +10,12 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Separator } from "@/components/ui/separator"
 import { CalendarDays, Clock, MapPin, DollarSign, Star, CreditCard } from "lucide-react"
+import type { ParkingLot } from "@/services/parking.service" // use shared type
 
 type BookingModalProps = {
   isOpen: boolean
   onClose: () => void
-  lot: {
-    id: string
-    name: string
-    address: string
-    price: number
-    amenities: string[]
-    rating: number
-    availability: number
-  } | null
+  lot: ParkingLot | null 
 }
 
 export function BookingModal({ isOpen, onClose, lot }: BookingModalProps) {

@@ -8,6 +8,7 @@ import { MapPin, DollarSign, Star } from "lucide-react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Separator } from "@/components/ui/separator"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import type { ParkingLot } from "@/services/parking.service" // add shared type
 import {
   Clock,
   Navigation,
@@ -26,26 +27,13 @@ import {
 import { useAuth } from "@/contexts/auth-context"
 import { Textarea } from "./ui/textarea"
 
-interface ParkingLot {
-  id: number
-  name: string
-  address: string
-  price: number
-  rating: number
-  amenities: string[]
-  availability: number
-  coordinates: [number, number]
-  distance: number
-  totalSlots: number
-  image: string
-}
-
 interface MapComponentProps {
   parkingLots: ParkingLot[]
   selectedLot: ParkingLot | null
   onLotSelect: (lot: ParkingLot) => void
   onDetailClose: () => void
   onBooking: (lot: ParkingLot) => void
+  detailLot?: ParkingLot | null // add optional prop
 }
 
 export function MapComponent({
@@ -54,6 +42,7 @@ export function MapComponent({
   onLotSelect,
   onDetailClose,
   onBooking,
+  detailLot,
 }: MapComponentProps) {
   const mapRef = useRef<HTMLDivElement | null>(null)
   const mapInstanceRef = useRef<import("leaflet").Map | null>(null)
@@ -201,52 +190,63 @@ export function MapComponent({
     }
   }, [selectedLot])
 
+  // Mở chi tiết bãi đỗ xe khi detailLot thay đổi
+  useEffect(() => {
+    if (detailLot) {
+      onLotSelect(detailLot)
+    }
+  }, [detailLot, onLotSelect])
+
   // Hàm lấy vị trí hiện tại (fake)
-  const getCurrentPositionFake = () => {
+  const getCurrentPosition = async (): Promise<[number, number]> => {
+  return new Promise((resolve) => {
+    if (!("geolocation" in navigator)) {
+      resolve([21.028333, 105.853333]) // fallback Hà Nội
+      return
+    }
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        const { latitude, longitude } = position.coords;
-        console.log("Vị trí hiện tại:", latitude, longitude);
+        const { latitude, longitude } = position.coords
+        resolve([latitude, longitude])
       },
-      (error) => {
-        console.error("Lỗi khi lấy vị trí:", error);
-        return [21.028333, 105.853333]
-      }
-    );
-    // Ví dụ: Hà Nội
-    return [21.028333, 105.853333]
-  }
+      () => {
+        resolve([21.028333, 105.853333]) // fallback
+      },
+      { enableHighAccuracy: true, timeout: 5000 },
+    )
+  })
+}
 
   // Hàm vẽ route từ vị trí hiện tại đến bãi đỗ xe
   const handleShowRoute = async () => {
     if (!selectedLot || !mapInstanceRef.current) return
-    const from = getCurrentPositionFake()
+    const from = await getCurrentPosition()
     const to = selectedLot.coordinates
 
-    // Import động leaflet-routing-machine
-    const [{ default: L }, {}] = await Promise.all([
-      import("leaflet"),
-      import("leaflet-routing-machine"),
-    ])
+    // Import động leaflet-routing-machine và vẽ đường
+    try {
+      const leafletMod = await import("leaflet")
+      await import("leaflet-routing-machine") // chờ load module
+      const L = leafletMod.default
 
-    // Xóa route cũ nếu có
-    if (routingControlRef.current) {
-      routingControlRef.current.remove()
-      routingControlRef.current = null
+      // Xóa route cũ nếu có
+      if (routingControlRef.current) {
+        routingControlRef.current.remove()
+        routingControlRef.current = null
+      }
+
+      routingControlRef.current = (L as any).Routing.control({
+        waypoints: [L.latLng(from[0], from[1]), L.latLng(to[0], to[1])],
+        routeWhileDragging: false,
+        show: false,
+        addWaypoints: false,
+        fitSelectedRoutes: true,
+        lineOptions: { addWaypoints: false, extendToWaypoints: true, missingRouteTolerance: 0 },
+        createMarker: () => null,
+      }).addTo(mapInstanceRef.current)
+    } catch (err) {
+      console.error("Lỗi vẽ đường chỉ đường:", err)
     }
-
-    routingControlRef.current = L.Routing.control({
-      waypoints: [
-        L.latLng(from[0], from[1]),
-        L.latLng(to[0], to[1]),
-      ],
-      routeWhileDragging: false,
-      show: false,
-      addWaypoints: false,
-      fitSelectedRoutes: true,
-      lineOptions: { addWaypoints: false, extendToWaypoints: true, missingRouteTolerance: 0 },
-      createMarker: () => null, // Không tạo marker mới
-    } as any).addTo(mapInstanceRef.current)
   }
 
   // Lấy lot chi tiết để hiển thị
@@ -260,7 +260,7 @@ export function MapComponent({
     availability: 0,
     coordinates: [0, 0],
     distance: 0,
-    totalSpots: 0,
+    totalSlots: 0,
     image: "",
   }
 
@@ -315,11 +315,10 @@ export function MapComponent({
       date:  new Date().toISOString(),
       comment: newReview.comment,
       avatar: currentUser.name
-                .split(" ")
-                .map((w: string) => w[0])
-                .join("")
-                .toUpperCase(), 
-
+        .split(" ")
+        .map((w: string) => w[0])
+        .join("")
+        .toUpperCase(), 
     }
     const updatedReviews = [review, ...userReviews]
     setUserReviews(updatedReviews)

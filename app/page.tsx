@@ -331,16 +331,16 @@ export default function HomePage() {
         {/* Bản đồ */}
         <div className="hidden md:flex flex-1 relative z-0">
           <MapComponent
-            parkingLots={filteredLots}
-            selectedLot={selectedLot}
-            onLotSelect={setSelectedLot}
-            detailOpen={!!detailLot}
-            onDetailClose={() => {
-              setDetailLot(null)
-              setSelectedLot(null)
-            }}
-            onBooking={handleBooking}
-          />        
+              parkingLots={filteredLots}
+              selectedLot={selectedLot}
+              onLotSelect={setSelectedLot}
+              onDetailClose={() => {
+                setDetailLot(null)
+                setSelectedLot(null)
+              }}
+              detailLot={detailLot}
+              onBooking={handleBooking}
+            />        
         </div>
       </div>
 
